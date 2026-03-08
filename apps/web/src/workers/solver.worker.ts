@@ -13,6 +13,21 @@ function respond(msg: WorkerResponse) {
   postMessage(msg);
 }
 
+function respondError(id: string, code: string, message: string) {
+  respond({ id, ok: false, type: "error", error: { code, message } });
+}
+
+function isValidRequest(data: unknown): data is WorkerRequest {
+  return (
+    typeof data === "object" &&
+    data !== null &&
+    "id" in data &&
+    typeof (data as WorkerRequest).id === "string" &&
+    "type" in data &&
+    typeof (data as WorkerRequest).type === "string"
+  );
+}
+
 function handleMessage(req: WorkerRequest) {
   switch (req.type) {
     case "init":
@@ -22,45 +37,37 @@ function handleMessage(req: WorkerRequest) {
 
     case "generateMoves": {
       if (!initialized) {
-        respond({
-          id: req.id,
-          ok: false,
-          type: "error",
-          error: { code: "NOT_INITIALIZED", message: "Engine not initialized" },
-        });
+        respondError(req.id, "NOT_INITIALIZED", "Engine not initialized");
         return;
       }
       const { board, rack, limit } = req.payload;
-      const moves = generateMockMoves(board, rack, limit);
+      if (!board || typeof rack !== "string") {
+        respondError(req.id, "INVALID_PAYLOAD", "Missing board or rack in generateMoves request");
+        return;
+      }
+      const moves = generateMockMoves(board, rack, limit ?? 20);
       respond({ id: req.id, ok: true, type: "result", payload: moves });
       break;
     }
 
     case "cancel":
-      // Nothing to cancel in mock mode
       respond({ id: req.id, ok: true, type: "result", payload: null });
       break;
 
     default:
-      respond({
-        id: req.id,
-        ok: false,
-        type: "error",
-        error: { code: "UNKNOWN_REQUEST", message: `Unknown request type` },
-      });
+      respondError(req.id, "UNKNOWN_REQUEST", `Unknown request type: ${(req as { type: string }).type}`);
   }
 }
 
-self.onmessage = (e: MessageEvent<WorkerRequest>) => {
+onmessage = (e: MessageEvent) => {
+  if (!isValidRequest(e.data)) {
+    console.warn("[solver-worker] Received invalid message:", e.data);
+    return;
+  }
   try {
     handleMessage(e.data);
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Unknown error";
-    respond({
-      id: e.data.id,
-      ok: false,
-      type: "error",
-      error: { code: "INTERNAL_ERROR", message: msg },
-    });
+    respondError(e.data.id, "INTERNAL_ERROR", msg);
   }
 };

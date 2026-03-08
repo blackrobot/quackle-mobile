@@ -12,6 +12,16 @@ export type SquareBonus =
   | "triple-word"
   | "center";
 
+/** Numeric encoding for SquareBonus (used in the flat lookup table) */
+export enum BonusCode {
+  None = 0,
+  DoubleLetter = 1,
+  TripleLetter = 2,
+  DoubleWord = 3,
+  TripleWord = 4,
+  Center = 5,
+}
+
 export type BoardCell = {
   row: number;
   col: number;
@@ -35,6 +45,7 @@ export type Player = {
 export type GamePhase = "not-started" | "playing" | "game-over";
 
 export type PlayedMove = {
+  kind: "play" | "pass";
   word: string;
   row: number;
   col: number;
@@ -86,10 +97,18 @@ export type WorkerRequest =
   | { id: string; type: "init"; payload: InitOptions }
   | { id: string; type: "generateMoves"; payload: GenerateMovesRequest }
   | { id: string; type: "applyMove"; payload: { moveId: string } }
-  | { id: string; type: "cancel"; payload: {} };
+  | { id: string; type: "cancel"; payload: Record<string, never> };
+
+/** Maps request types to their successful response payload types */
+export type ResponsePayloadMap = {
+  init: null;
+  generateMoves: CandidateMove[];
+  applyMove: null;
+  cancel: null;
+};
 
 export type WorkerResponse =
-  | { id: string; ok: true; type: "result"; payload: unknown }
+  | { id: string; ok: true; type: "result"; payload: ResponsePayloadMap[keyof ResponsePayloadMap] }
   | { id: string; ok: true; type: "progress"; payload: { phase: string; percent?: number } }
   | { id: string; ok: false; type: "error"; error: { code: string; message: string } };
 

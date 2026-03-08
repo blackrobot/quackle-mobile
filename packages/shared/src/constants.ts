@@ -1,4 +1,4 @@
-import type { SquareBonus } from "./types.js";
+import { BonusCode, type BoardCell, type SquareBonus } from "./types.js";
 
 export const BOARD_SIZE = 15;
 export const RACK_SIZE = 7;
@@ -18,47 +18,60 @@ export const TILE_SCORES: Record<string, number> = Object.fromEntries(
   Object.entries(TILE_DISTRIBUTION).map(([l, [, p]]) => [l, p])
 );
 
-/** Standard 15×15 bonus square layout (row, col) -> bonus */
-const BONUS_MAP: Record<string, SquareBonus> = {};
+/**
+ * Flat 225-element lookup table for board bonus squares.
+ * Index = row * 15 + col. Values are BonusCode enum members.
+ */
+const BONUS_TABLE = new Uint8Array(BOARD_SIZE * BOARD_SIZE);
 
-function addSymmetric(r: number, c: number, bonus: SquareBonus) {
+function setBonusSymmetric(r: number, c: number, code: BonusCode) {
   for (const [rr, cc] of [
     [r, c], [r, 14 - c], [14 - r, c], [14 - r, 14 - c],
     [c, r], [c, 14 - r], [14 - c, r], [14 - c, 14 - r],
   ]) {
-    BONUS_MAP[`${rr},${cc}`] = bonus;
+    BONUS_TABLE[rr * BOARD_SIZE + cc] = code;
   }
 }
 
 // Triple word
-addSymmetric(0, 0, "triple-word");
-addSymmetric(0, 7, "triple-word");
+setBonusSymmetric(0, 0, BonusCode.TripleWord);
+setBonusSymmetric(0, 7, BonusCode.TripleWord);
 
 // Double word
-addSymmetric(1, 1, "double-word");
-addSymmetric(2, 2, "double-word");
-addSymmetric(3, 3, "double-word");
-addSymmetric(4, 4, "double-word");
+setBonusSymmetric(1, 1, BonusCode.DoubleWord);
+setBonusSymmetric(2, 2, BonusCode.DoubleWord);
+setBonusSymmetric(3, 3, BonusCode.DoubleWord);
+setBonusSymmetric(4, 4, BonusCode.DoubleWord);
 
 // Triple letter
-addSymmetric(1, 5, "triple-letter");
-addSymmetric(5, 5, "triple-letter");
+setBonusSymmetric(1, 5, BonusCode.TripleLetter);
+setBonusSymmetric(5, 5, BonusCode.TripleLetter);
 
 // Double letter
-addSymmetric(0, 3, "double-letter");
-addSymmetric(2, 6, "double-letter");
-addSymmetric(3, 7, "double-letter");
-addSymmetric(6, 6, "double-letter");
+setBonusSymmetric(0, 3, BonusCode.DoubleLetter);
+setBonusSymmetric(2, 6, BonusCode.DoubleLetter);
+setBonusSymmetric(3, 7, BonusCode.DoubleLetter);
+setBonusSymmetric(6, 6, BonusCode.DoubleLetter);
 
 // Center
-BONUS_MAP["7,7"] = "center";
+BONUS_TABLE[7 * BOARD_SIZE + 7] = BonusCode.Center;
 
+const BONUS_CODE_TO_NAME: readonly SquareBonus[] = [
+  "none", "double-letter", "triple-letter", "double-word", "triple-word", "center",
+];
+
+/** Look up the bonus for a board square. O(1) array index, no string allocation. */
 export function getSquareBonus(row: number, col: number): SquareBonus {
-  return BONUS_MAP[`${row},${col}`] || "none";
+  return BONUS_CODE_TO_NAME[BONUS_TABLE[row * BOARD_SIZE + col]] ?? "none";
 }
 
-export function createEmptyBoard(): import("./types.js").BoardCell[] {
-  const cells: import("./types.js").BoardCell[] = [];
+/** Get the raw bonus code for a board square (avoids string allocation in hot paths). */
+export function getSquareBonusCode(row: number, col: number): BonusCode {
+  return BONUS_TABLE[row * BOARD_SIZE + col] as BonusCode;
+}
+
+export function createEmptyBoard(): BoardCell[] {
+  const cells: BoardCell[] = [];
   for (let row = 0; row < BOARD_SIZE; row++) {
     for (let col = 0; col < BOARD_SIZE; col++) {
       cells.push({ row, col, letter: null, isBlank: false });

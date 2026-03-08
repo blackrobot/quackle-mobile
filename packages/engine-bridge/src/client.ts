@@ -1,8 +1,15 @@
-import type { WorkerRequest, WorkerResponse, CandidateMove, InitOptions, BoardState } from "@quackle/shared";
+import type {
+  WorkerRequest,
+  WorkerResponse,
+  CandidateMove,
+  InitOptions,
+  BoardState,
+  ResponsePayloadMap,
+} from "@quackle/shared";
 import { makeRequest, isOkResponse } from "./protocol.js";
 
 type PendingRequest = {
-  resolve: (value: unknown) => void;
+  resolve: (value: ResponsePayloadMap[keyof ResponsePayloadMap]) => void;
   reject: (error: Error) => void;
 };
 
@@ -26,7 +33,6 @@ export class SolverClient {
       this.handleResponse(e.data);
     };
     this.worker.onerror = (e) => {
-      // Reject all pending requests on worker error
       for (const [, req] of this.pending) {
         req.reject(new Error(`Worker error: ${e.message}`));
       }
@@ -57,17 +63,16 @@ export class SolverClient {
     this._generation++;
     const gen = this._generation;
     const result = await this.send(makeRequest("generateMoves", { board, rack, limit }));
-    // Stale result check
+    // Stale result check — if another request was issued while waiting, discard
     if (gen !== this._generation) return [];
-    return result as CandidateMove[];
+    return (result ?? []) as CandidateMove[];
   }
 
   /** Cancel current operation */
   cancel(): void {
     this._generation++;
     if (this.worker) {
-      const req = makeRequest("cancel", {});
-      this.worker.postMessage(req);
+      this.worker.postMessage(makeRequest("cancel", {} as Record<string, never>));
     }
   }
 
@@ -84,7 +89,7 @@ export class SolverClient {
     if (!this.worker) throw new Error("Worker not started. Call start() first.");
   }
 
-  private send(request: WorkerRequest): Promise<unknown> {
+  private send(request: WorkerRequest): Promise<ResponsePayloadMap[keyof ResponsePayloadMap]> {
     if (!this.worker) throw new Error("Worker not started");
     return new Promise((resolve, reject) => {
       this.pending.set(request.id, { resolve, reject });
@@ -93,7 +98,7 @@ export class SolverClient {
   }
 
   private handleResponse(response: WorkerResponse): void {
-    if (response.type === "progress") return; // Progress events don't resolve promises
+    if (response.type === "progress") return;
     const pending = this.pending.get(response.id);
     if (!pending) return;
     this.pending.delete(response.id);

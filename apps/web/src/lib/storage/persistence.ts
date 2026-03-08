@@ -9,7 +9,8 @@ function safeGet<T>(key: string): T | null {
     const raw = localStorage.getItem(key);
     if (!raw) return null;
     return JSON.parse(raw) as T;
-  } catch {
+  } catch (err) {
+    console.warn(`[quackle] Failed to parse stored data for key "${key}":`, err);
     return null;
   }
 }
@@ -17,8 +18,8 @@ function safeGet<T>(key: string): T | null {
 function safeSet(key: string, value: unknown): void {
   try {
     localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // Storage full or unavailable — silently fail
+  } catch (err) {
+    console.warn(`[quackle] Failed to save data for key "${key}":`, err);
   }
 }
 

@@ -160,8 +160,10 @@ button {
 
 .board {
   width: 100%;
-  max-width: 460px;
+  max-width: min(460px, 100%);
   aspect-ratio: 1;
+  display: grid;
+  grid-template-columns: repeat(15, 1fr);
   gap: var(--board-gap);
   background: #8b7355;
   border: 2px solid #8b7355;

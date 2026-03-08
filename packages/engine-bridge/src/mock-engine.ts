@@ -1,5 +1,5 @@
 import type { BoardState, CandidateMove, Direction } from "@quackle/shared";
-import { BOARD_SIZE, TILE_SCORES, getCell, isBoardEmpty } from "@quackle/shared";
+import { TILE_SCORES, getCell, isBoardEmpty } from "@quackle/shared";
 
 /**
  * Mock engine that generates plausible-looking moves.
@@ -60,17 +60,18 @@ function wordScore(word: string, tilesUsed: string[]): number {
 function findOpenPositions(
   board: BoardState,
 ): { row: number; col: number; direction: Direction }[] {
+  const size = board.size;
   if (isBoardEmpty(board)) {
-    return [{ row: 7, col: 7, direction: "across" }];
+    const center = Math.floor(size / 2);
+    return [{ row: center, col: center, direction: "across" }];
   }
 
   const positions: { row: number; col: number; direction: Direction }[] = [];
 
-  for (let row = 0; row < BOARD_SIZE; row++) {
-    for (let col = 0; col < BOARD_SIZE; col++) {
+  for (let row = 0; row < size; row++) {
+    for (let col = 0; col < size; col++) {
       const cell = getCell(board, row, col);
       if (cell?.letter) {
-        // Try placing words adjacent to existing tiles
         for (const dir of ["across", "down"] as Direction[]) {
           const dr = dir === "down" ? -1 : 0;
           const dc = dir === "across" ? -1 : 0;
@@ -84,17 +85,29 @@ function findOpenPositions(
     }
   }
 
-  return positions.length > 0 ? positions : [{ row: 7, col: 7, direction: "across" }];
+  const center = Math.floor(size / 2);
+  return positions.length > 0 ? positions : [{ row: center, col: center, direction: "across" }];
 }
 
 function fitsOnBoard(
+  boardSize: number,
   row: number,
   col: number,
   direction: Direction,
   wordLen: number,
 ): boolean {
-  if (direction === "across") return col + wordLen <= BOARD_SIZE;
-  return row + wordLen <= BOARD_SIZE;
+  if (direction === "across") return col + wordLen <= boardSize;
+  return row + wordLen <= boardSize;
+}
+
+/** Compute the remaining rack tiles after using tilesUsed */
+function computeLeave(rack: string, tilesUsed: string[]): string {
+  const remaining = rack.split("");
+  for (const tile of tilesUsed) {
+    const idx = remaining.indexOf(tile);
+    if (idx >= 0) remaining.splice(idx, 1);
+  }
+  return remaining.join("");
 }
 
 export function generateMockMoves(
@@ -111,10 +124,9 @@ export function generateMockMoves(
     if (!canForm) continue;
 
     for (const pos of positions) {
-      if (!fitsOnBoard(pos.row, pos.col, pos.direction, word.length)) continue;
+      if (!fitsOnBoard(board.size, pos.row, pos.col, pos.direction, word.length)) continue;
 
       const score = wordScore(word, tilesUsed);
-      // Apply a rough bonus multiplier based on position
       const bonus = getCell(board, pos.row, pos.col)?.letter ? 1.2 : 1;
 
       candidates.push({
@@ -125,17 +137,7 @@ export function generateMockMoves(
         direction: pos.direction,
         score: Math.round(score * bonus),
         tilesUsed,
-        leave: rackUpper
-          .split("")
-          .filter((_, i) => {
-            const used = [...tilesUsed];
-            for (let j = 0; j < i; j++) {
-              const idx = used.indexOf(rackUpper[j]);
-              if (idx >= 0) used.splice(idx, 1);
-            }
-            return used.indexOf(rackUpper[i]) === -1;
-          })
-          .join(""),
+        leave: computeLeave(rackUpper, tilesUsed),
       });
 
       if (candidates.length >= limit * 3) break;
